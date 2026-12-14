@@ -16,7 +16,5 @@
   "searchText": "MAR-2794 CI exact candidate immutable artifact producer digest restore dist published 0.3 compatibility main promotion cancellation rerun release manual publication Kody approval",
   "source": "agent",
   "subject": "release.npm-exact-artifact",
-  "supersedes": [
-    "a7071db8-2daa-414b-b8ae-eee786983cb1"
-  ]
+  "supersedes": ["a7071db8-2daa-414b-b8ae-eee786983cb1"]
 }
