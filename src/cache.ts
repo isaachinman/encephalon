@@ -1777,9 +1777,12 @@ const readTrustedAppendPlanFromCache = (
       }
       throw error
     }
+    // Ids are unique across every kind; paths are unique ignoring case.
     const collision = database
-      .prepare('SELECT 1 AS found FROM records WHERE lower(kind) = lower(?) AND lower(id) = lower(?) LIMIT 1')
-      .get(candidate.kind, candidate.id)
+      .prepare(
+        'SELECT 1 AS found FROM records WHERE id = ? OR (lower(kind) = lower(?) AND lower(id) = lower(?)) LIMIT 1',
+      )
+      .get(candidate.id, candidate.kind, candidate.id)
     if (collision !== undefined) {
       return
     }

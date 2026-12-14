@@ -318,6 +318,68 @@ const addCacheRecord = (root: string) =>
     subject: 'cache.validation',
   })
 
+test('refuses invalid adds the same way with and without trusted cache planning', () => {
+  type AddInput = Omit<Parameters<typeof api.addRecord>[0], 'root'>
+  const draft = (id: string, extra: Partial<AddInput> = {}): AddInput => ({
+    id,
+    kind: 'context',
+    payload: { summary: id },
+    source: 'agent',
+    subject: 'planning.parity',
+    ...extra,
+  })
+  const cases: Array<{ name: string; seeds: AddInput[]; add: AddInput }> = [
+    { add: draft('shared', { kind: 'decision' }), name: 'id used by another kind', seeds: [draft('shared')] },
+    { add: draft('shared'), name: 'id differing only in case', seeds: [draft('Shared')] },
+    { add: draft('next', { kind: 'Context' }), name: 'kind differing only in case', seeds: [draft('first')] },
+    { add: draft('next', { supersedes: ['absent'] }), name: 'missing supersedes target', seeds: [draft('first')] },
+    { add: draft('next', { supersedes: ['next'] }), name: 'self supersedes', seeds: [] },
+    {
+      add: draft('next', { subject: 'planning.other', supersedes: ['first'] }),
+      name: 'supersedes another subject',
+      seeds: [draft('first')],
+    },
+    {
+      add: draft('third', { supersedes: ['first'] }),
+      name: 'supersedes a record that is not a head',
+      seeds: [draft('first'), draft('second', { supersedes: ['first'] })],
+    },
+    {
+      add: draft('next', { supersedes: ['first', 'first'] }),
+      name: 'repeated supersedes target',
+      seeds: [draft('first')],
+    },
+  ]
+  const recordFiles = (root: string) =>
+    existsSync(join(root, 'encephalon'))
+      ? readdirSync(join(root, 'encephalon'), { encoding: 'utf8', recursive: true })
+          .filter(name => name.endsWith('.json') && !name.startsWith('_'))
+          .sort(ordinalStringCompare)
+      : []
+
+  for (const testCase of cases) {
+    const outcomes = (['canonical', 'trusted'] as const).map(planning => {
+      const root = createRoot()
+      for (const seed of testCase.seeds) {
+        api.addRecord({ ...seed, root })
+      }
+      const before = recordFiles(root)
+      recordWriteTestHooks.requireCanonicalPlanning = planning === 'canonical'
+      try {
+        api.addRecord({ ...testCase.add, root })
+        return 'accepted'
+      } catch (error) {
+        assert.deepEqual(recordFiles(root), before, `${testCase.name}: ${planning} planning left a file`)
+        return (error as { code?: unknown }).code
+      } finally {
+        recordWriteTestHooks.requireCanonicalPlanning = undefined
+      }
+    })
+    assert.equal(outcomes[1], outcomes[0], testCase.name)
+    assert.notEqual(outcomes[0], 'accepted', testCase.name)
+  }
+})
+
 test('writes validated mutation snapshots equivalently and falls back after identity changes', () => {
   const planningModes = ['canonical', 'trusted'] as const
   const cases = [
