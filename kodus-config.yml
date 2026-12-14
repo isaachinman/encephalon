@@ -1,0 +1,53 @@
+# Kody (Kodus Cloud) review settings for this repository. Kody reads this file from main only, and only while
+# "Prefer kodus-config.yml settings" is on for the repository in app.kodus.io. Keys left out keep their web value.
+# These stay in the web app only: Kody Rules, approval policies, the models, and the comments Kody posts when a review
+# starts or ends.
+# Reference: https://docs.kodus.io/en/how_to_use/code_review/configs/general
+version: 2.0
+
+automatedReviewActive: true
+# Kody reviews a PR when it opens. A later push is reviewed only after a `@kody start-review` comment.
+reviewCadence:
+    type: manual
+reviewMode: balanced
+runOnDraft: false
+showStatusFeedback: true
+enableCommittableSuggestions: true
+ignoredTitleKeywords: []
+baseBranches: []
+# Kody approves a clean PR and requests changes on a critical finding. `kody/approved` (kody-gate.yml) turns that
+# approval into the merge gate. Risk assessment stays off: a risk it finds blocks every approval.
+pullRequestApprovalActive: true
+isRequestChangesActive: true
+riskAssessmentActive: false
+
+reviewOptions:
+    bug: true
+    performance: true
+    security: true
+    business_logic: true
+# Business Logic checks a PR against the Linear task it names.
+businessLogic:
+    teamGuidance: >-
+        A PR whose description says "Part of <task>" delivers only part of that task. Judge only the requirements
+        that its description says it delivers. List the other requirements of the task as delivered elsewhere, not
+        as missing. Write the whole comment in English, whatever language the task or the code is in.
+# Kody also checks a change against the AGENTS.md files that cover it.
+repoInstructionsEnabled: true
+suggestionControl:
+    severityLevelFilter: medium
+    applyFiltersToKodyRules: false
+summary:
+    generatePRSummary: true
+    behaviourForExistingDescription: complement
+    behaviourForNewCommits: concatenate
+    customInstructions: ''
+
+# This list replaces Kodus's default list. The default skips **/*.json, and most PRs here change only the JSON records
+# under encephalon/: Kody would skip them, never approve, and leave kody/approved pending.
+ignorePaths:
+    - '**/bun.lock'
+    - '**/node_modules/**'
+    - '**/dist/**'
+    - '**/coverage/**'
+    - '**/*.tgz'

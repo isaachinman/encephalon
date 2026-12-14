@@ -127,3 +127,17 @@ Most formatting and common issues are automatically fixed by Biome. Run `bun x u
 - Prefix every commit subject with the Linear ticket in square brackets and write the rest in plain English, using the form `[MAR-1234] Describe the change`.
 - Never use Conventional Commit prefixes such as `fix:`, `feat:`, or `refactor:`.
 - Prefix pull request titles with the Linear ticket in square brackets, using the form `[MAR-1234] Description`.
+
+## Kody Reviews
+
+Kody (`kody-ai[bot]`) reviews every pull request into `main`. `kodus-config.yml` holds its settings. Branch protection requires the `kody/approved` status, which `.github/workflows/kody-gate.yml` posts. It is success only when Kody approved the pull request's head commit.
+
+- Kody reviews a pull request once, when it opens. It approves the pull request when the review is clean.
+- Each finding is its own inline thread. A critical finding also requests changes.
+- Fix the findings that hold and push the fixes. Reply to the others with the reason. Resolve every Kody thread.
+- Then comment `@kody start-review`. Kody reviews only the commits since its last review. It approves when they raise nothing new and no thread is open.
+- With no new push, resolving the threads is enough: Kody then reconsiders the same head.
+- Every push leaves the new head pending until Kody approves it. So each push needs `@kody start-review`.
+- After you only merge `main` into the branch, Kody skips the review ("Only Merge Commits"). Comment `@kody review --force` instead. It reviews the whole pull request again. Use `--force` only then.
+- An approval stays pending while a Kody review of that commit is running or asked for. A Kody finding posted after the approval dismisses the approval: answer that finding as above.
+- Kody also posts a "Kody · Business Logic" comment that checks the pull request against the Linear task it names. It blocks nothing. Fix each ❌ that this pull request says it delivers, then comment `@kody start-review`. For a ❌ that another pull request delivers, reply once and name that pull request or ticket. For a ❌ that is wrong, reply with the reason.

@@ -1,0 +1,20 @@
+name: Kody review relay
+# Does nothing itself. A pull_request_review workflow runs the PR's own copy of its file, so the verdict lives in
+# kody-gate.yml, which this run's completion triggers through workflow_run and which therefore always runs from main.
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+jobs:
+  relay:
+    name: "kody: relay"
+    if: github.event.review.user.login == 'kody-ai[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - env:
+          STATE: ${{ github.event.review.state }}
+          SHA: ${{ github.event.review.commit_id }}
+        run: echo "Kody review $STATE on $SHA"
