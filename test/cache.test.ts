@@ -7498,9 +7498,9 @@ describe('SQLite cache and reads', () => {
     assert.equal(writerInitialisations, 1)
   })
 
-  test('does not quarantine a foreign cache with a valid repository scope', () => {
+  test('reuses a cache recorded at another repository path', () => {
     const root = createRoot()
-    addCacheRecord(root)
+    const record = addCacheRecord(root)
     const foreignRepository = realpathSync.native(createOutsideDirectory())
     mutateCache(root, database => {
       database.prepare("UPDATE metadata SET value = ? WHERE key = 'repositoryRealpath'").run(foreignRepository)
@@ -7518,30 +7518,25 @@ describe('SQLite cache and reads', () => {
       }
     }
 
-    assert.throws(
-      () => functionFromApi<(input: Record<string, unknown>) => unknown>('listRecords')({ root }),
-      (error: unknown) => {
-        assert.equal((error as { code?: unknown }).code, 'CACHE_SCOPE_MISMATCH')
-        return true
-      },
+    assert.deepEqual(
+      functionFromApi<(input: Record<string, unknown>) => Record<string, unknown>[]>('listRecords')({ root }).map(
+        item => item.id,
+      ),
+      [record.id],
     )
     assert.equal(primaryQuarantines, 0)
     assert.equal(writerInitialisations, 0)
   })
 
-  test('forced hydration preserves a valid foreign-scope cache exactly', () => {
+  test('forced hydration rewrites a cache recorded at another repository path without recovery', () => {
     const root = createRoot()
     addCacheRecord(root)
     const foreignRepository = realpathSync.native(createOutsideDirectory())
     mutateCache(root, database => {
       database.prepare("UPDATE metadata SET value = ? WHERE key = 'repositoryRealpath'").run(foreignRepository)
     })
-    const databasePath = cacheDatabasePath(root)
-    const beforeBytes = readFileSync(databasePath)
-    const beforeIdentity = lstatSync(databasePath, { bigint: true })
     let primaryQuarantines = 0
     let recoveryRebuilds = 0
-    let writerInitialisations = 0
     cacheLocationTestHooks.beforeQuarantineRename = path => {
       if (basename(path) === 'brain.sqlite') {
         primaryQuarantines += 1
@@ -7550,28 +7545,17 @@ describe('SQLite cache and reads', () => {
     cacheReadTestHooks.afterDisposableCacheRecoveryRebuild = () => {
       recoveryRebuilds += 1
     }
-    cacheReadTestHooks.duringDatabaseInitialisation = mode => {
-      if (mode === 'writer') {
-        writerInitialisations += 1
-      }
-    }
 
-    assert.throws(
-      () => api.hydrate({ root }),
-      (error: unknown) => {
-        assert.equal((error as { code?: unknown }).code, 'CACHE_SCOPE_MISMATCH')
-        return true
-      },
-    )
+    assert.deepEqual(api.hydrate({ root }), { recordsIndexed: 1 })
     assert.equal(primaryQuarantines, 0)
     assert.equal(recoveryRebuilds, 0)
-    assert.equal(writerInitialisations, 0)
-    const afterIdentity = lstatSync(databasePath, { bigint: true })
-    assert.deepEqual(
-      { dev: afterIdentity.dev, ino: afterIdentity.ino },
-      { dev: beforeIdentity.dev, ino: beforeIdentity.ino },
-    )
-    assert.deepEqual(readFileSync(databasePath), beforeBytes)
+    const rewritten = new DatabaseSync(cacheDatabasePath(root))
+    try {
+      const recorded = rewritten.prepare("SELECT value FROM metadata WHERE key = 'repositoryRealpath'").get()
+      assert.equal(recorded?.value, realpathSync.native(root))
+    } finally {
+      rewritten.close()
+    }
   })
 
   test('preserves terminal Encephalon cache errors regardless of recoverable causes', () => {
