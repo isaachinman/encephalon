@@ -134,7 +134,11 @@ jobs:
           # head into another branch must not overwrite the verdict.
           case "$EVENT" in
             pull_request_target)
-              if [ "$BASE" = "$DEFAULT" ]; then verdict "$PR" "$PR_HEAD" || exit 1; fi ;;
+              # reopened and edited (a base change) keep the head, so a failed read must not leave its earlier success.
+              if [ "$BASE" = "$DEFAULT" ] && ! verdict "$PR" "$PR_HEAD"; then
+                post "$PR_HEAD" pending "Kody gate could not read GitHub: re-run this check (Details), or edit the PR" || true
+                exit 1
+              fi ;;
             workflow_run|check_run|issue_comment)
               # GitHub puts these runs on main's newest commit, so a PR that cannot be judged gets a warning, not a
               # failure on main, and a best-effort pending over any earlier success: a verdict that could not be read
@@ -145,7 +149,14 @@ jobs:
               else
                 prs=$(api "repos/$REPO/commits/$RUN_SHA/pulls" \
                   --jq ".[] | select(.state == \"open\" and .base.ref == \"$DEFAULT\") | .number")
-              fi || { echo "::warning::Kody gate could not read the PRs of this $EVENT"; exit 0; }
+              fi || {
+                echo "::warning::Kody gate could not read the PRs of this $EVENT"
+                # A Kody run or review on RUN_SHA may have changed the verdict, so its earlier success must not stand.
+                if [ -n "$RUN_SHA" ]; then
+                  post "$RUN_SHA" pending "Kody gate could not read GitHub: re-run this check (Details), or edit the PR" || true
+                fi
+                exit 0
+              }
               for pr in $prs; do
                 head=""
                 if ! { head=$(api "repos/$REPO/pulls/$pr" --jq .head.sha) && verdict "$pr" "$head"; }; then
