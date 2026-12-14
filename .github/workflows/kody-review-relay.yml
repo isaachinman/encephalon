@@ -1,0 +1,23 @@
+name: Kody review relay
+# Does nothing itself. A pull_request_review workflow runs the PR's own copy of its file, so the verdict lives in
+# kody-gate.yml, which this run's completion triggers through workflow_run and which therefore always runs from main.
+# A PR that edits this file can stop the relay, so that dismissing Kody's approval on it no longer clears
+# kody/approved. GitHub has no review trigger that runs main's copy. This is no weaker than the gate's stated limit:
+# any workflow on a same-repo branch can post kody/approved itself.
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+jobs:
+  relay:
+    name: "kody: relay"
+    if: github.event.review.user.login == 'kody-ai[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - env:
+          STATE: ${{ github.event.review.state }}
+          SHA: ${{ github.event.review.commit_id }}
+        run: echo "Kody review $STATE on $SHA"
