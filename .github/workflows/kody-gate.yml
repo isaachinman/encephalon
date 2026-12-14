@@ -1,0 +1,169 @@
+name: Kody gate
+# Posts the `kody/approved` commit status that branch protection on main requires. It is success only when Kody's
+# latest approve, request-changes or dismissed review on the PR is an approval of the commit being checked, given after
+# the PR's last base change. Kody's inline comments are COMMENTED reviews and do not count. Every new commit is pending
+# until Kody approves it.
+#
+# An approval also waits for Kody to finish: Kody can approve a commit and then start a review of it that posts a
+# finding. So the status stays pending while a Kody run on the commit is unfinished, or while a `@kody start-review` /
+# `@kody review` command is newer than the commit's newest run (a run starts up to 3 minutes after its command). A run
+# that ends with no new finding leaves the approval standing: Kody does not approve again then. A Kody finding newer
+# than the approval dismisses the approval, since Kody never approves again while its approval stands; once the
+# finding's thread is resolved, Kody approves anew.
+#
+# Every trigger runs this file from main, so a PR that edits it does not change its own verdict. The job checks out
+# no code. Any workflow can still post a status as GitHub Actions: this gate is no stronger than the repo's other
+# Actions checks.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+  workflow_run:
+    workflows: [Kody review relay]
+    types: [completed]
+  # Kody's own "Kody Code Review" runs. GitHub sends no check_run event for GitHub Actions' runs.
+  check_run:
+    types: [created, completed]
+  issue_comment:
+    types: [created]
+
+permissions:
+  checks: read
+  contents: read
+  issues: read
+  pull-requests: write
+  statuses: write
+
+jobs:
+  verdict:
+    # Green means the status was posted. The verdict is the `kody/approved` status itself.
+    name: "kody: post status"
+    if: >-
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') &&
+      (github.event_name != 'check_run' || github.event.check_run.app.slug == 'kody-ai') &&
+      (github.event_name != 'issue_comment' || (github.event.issue.pull_request &&
+        (startsWith(github.event.comment.body, '@kody start-review') || startsWith(github.event.comment.body, '@kody review'))))
+    # One run at a time per PR, so an older verdict cannot land after a newer one. On the job, not the workflow: a
+    # workflow-level group would let a skipped run (any PR comment) cancel a waiting verdict. Waiting runs queue
+    # rather than replace each other, because a replaced run ends cancelled.
+    concurrency:
+      group: kody-gate-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.event.check_run.pull_requests[0].number || github.event.issue.number || github.run_id }}
+      queue: max
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+          EVENT: ${{ github.event_name }}
+          KODY: kody-ai[bot]
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha || github.event.check_run.head_sha }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          # api <gh api arguments>: tried 3 times. During GitHub incidents it can answer 5xx pages that are not JSON,
+          # and a failed status update would leave an earlier success standing.
+          api() {
+            local out
+            for wait in 5 15 0; do
+              out=$(gh api "$@") && { printf '%s\n' "$out"; return; }
+              sleep "$wait"
+            done
+            return 1
+          }
+          # post <commit> <state> <description>
+          post() {
+            api "repos/$REPO/statuses/$1" -f state="$2" -f context=kody/approved -f description="$3" \
+              -f target_url="$RUN_URL" >/dev/null
+          }
+          # busy <pr> <commit>: prints why Kody's review of the commit is unfinished, or nothing. Kody keeps a check
+          # run per review on the PR's head commit.
+          busy() {
+            local runs newest asked
+            runs=$(api --paginate "repos/$REPO/commits/$2/check-runs?filter=all&per_page=100" \
+              --jq '.check_runs[] | select(.app.slug == "kody-ai") | [.started_at, .status] | @tsv' | sort) || return 1
+            if [ -n "$runs" ] && grep -qv $'\tcompleted$' <<<"$runs"; then echo "Kody is still reviewing this commit"; return; fi
+            newest=$(tail -n 1 <<<"$runs" | cut -f 1)
+            asked=$(api --paginate "repos/$REPO/issues/$1/comments?per_page=100" \
+              --jq '.[] | select(.user.type != "Bot" and (.author_association | IN("OWNER", "MEMBER", "COLLABORATOR"))
+                and (.body | test("^@kody (start-review|review)\\b"))) | .created_at' \
+              | sort | tail -n 1) || return 1
+            if [[ "$asked" > "$newest" ]]; then echo "Kody has not started the review asked for at $asked"; fi
+          }
+          # verdict <pr> <head commit>: posts kody/approved on the head. Returns 1, posting nothing, when GitHub
+          # cannot be read: an empty read would pass the base-change check.
+          verdict() {
+            local review state sha at id rebased why found result description dismiss=""
+            review=$(api --paginate "repos/$REPO/pulls/$1/reviews?per_page=100" \
+              --jq ".[] | select(.user.login == \"$KODY\" and .state != \"COMMENTED\") | [.state, .commit_id, .submitted_at, .id] | @tsv" | tail -n 1) || return 1
+            IFS=$'\t' read -r state sha at id <<<"$review" || true
+            rebased=$(api --paginate "repos/$REPO/issues/$1/timeline?per_page=100" \
+              --jq '.[] | select(.event == "base_ref_changed") | .created_at' | tail -n 1) || return 1
+            if [ "$sha" = "$2" ] && [ "$state" = APPROVED ] && [[ "$at" > "$rebased" ]]; then
+              why=$(busy "$1" "$2") || return 1
+              # A finding is a Kody review comment that starts a thread; its replies in threads are not findings.
+              found=$(api --paginate "repos/$REPO/pulls/$1/comments?per_page=100" \
+                --jq ".[] | select(.user.login == \"$KODY\" and .in_reply_to_id == null) | .created_at" | sort | tail -n 1) || return 1
+              if [ -n "$why" ]; then
+                result=pending description="$why: wait for it to finish"
+              elif [[ "$found" > "$at" ]]; then
+                # Kody does not approve again while its approval stands, so the gate dismisses it, after the status.
+                dismiss=$id
+                result=pending description="Kody posted a finding after it approved: answer it and resolve its thread, so Kody approves again"
+              else
+                result=success description="Kody approved this commit"
+              fi
+            elif [ "$sha" = "$2" ] && [ "$state" = CHANGES_REQUESTED ]; then
+              result=failure description="Kody requested changes on this commit"
+            else
+              result=pending description="No Kody approval on this commit: comment @kody start-review (after a merge-only push: @kody review --force)"
+            fi
+            echo "PR #$1 at $2: ${state:-no review} on ${sha:-nothing} -> $result ($description)"
+            post "$2" "$result" "$description" || return 1
+            # A failed dismissal leaves the approval and the new status; the next run sees the finding and tries again.
+            if [ -n "$dismiss" ]; then
+              api -X PUT "repos/$REPO/pulls/$1/reviews/$dismiss/dismissals" -f event=DISMISS \
+                -f message="Kody posted a finding after this approval. Answer it and resolve its thread; Kody then approves again." >/dev/null || return 1
+            fi
+          }
+          # Only PRs into the default branch are judged: a status belongs to a commit, so a second PR with the same
+          # head into another branch must not overwrite the verdict.
+          case "$EVENT" in
+            pull_request_target)
+              # reopened and edited (a base change) keep the head, so a failed read must not leave its earlier success.
+              if [ "$BASE" = "$DEFAULT" ] && ! verdict "$PR" "$PR_HEAD"; then
+                post "$PR_HEAD" pending "Kody gate could not read GitHub: re-run this check (Details), or edit the PR" || true
+                exit 1
+              fi ;;
+            workflow_run|check_run|issue_comment)
+              # GitHub puts these runs on main's newest commit, so a PR that cannot be judged gets a warning, not a
+              # failure on main, and a best-effort pending over any earlier success: a verdict that could not be read
+              # must not pass.
+              if [ "$EVENT" = issue_comment ]; then
+                prs=$(api "repos/$REPO/pulls/$ISSUE" \
+                  --jq "select(.state == \"open\" and .base.ref == \"$DEFAULT\") | .number")
+              else
+                prs=$(api "repos/$REPO/commits/$RUN_SHA/pulls" \
+                  --jq ".[] | select(.state == \"open\" and .base.ref == \"$DEFAULT\") | .number")
+              fi || {
+                echo "::warning::Kody gate could not read the PRs of this $EVENT"
+                # A Kody run or review on RUN_SHA may have changed the verdict, so its earlier success must not stand.
+                if [ -n "$RUN_SHA" ]; then
+                  post "$RUN_SHA" pending "Kody gate could not read GitHub: re-run this check (Details), or edit the PR" || true
+                fi
+                exit 0
+              }
+              for pr in $prs; do
+                head=""
+                if ! { head=$(api "repos/$REPO/pulls/$pr" --jq .head.sha) && verdict "$pr" "$head"; }; then
+                  echo "::warning::Kody gate could not judge PR #$pr"
+                  if [ -n "$head" ]; then
+                    post "$head" pending "Kody gate could not read GitHub: re-run this check (Details), or edit the PR" || true
+                  fi
+                fi
+              done ;;
+          esac
