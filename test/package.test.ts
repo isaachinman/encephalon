@@ -483,9 +483,9 @@ describe('package contract', () => {
     }
     assert.match(
       readme,
-      /\[Public contract\]\(https:\/\/github\.com\/isaachinman\/encephalon\/blob\/main\/docs\/contract\.md\)/,
+      /\[Public contract\]\(https:\/\/github\.com\/marcoappio\/encephalon\/blob\/main\/docs\/contract\.md\)/,
     )
-    assert.match(readme, /\[Changelog\]\(https:\/\/github\.com\/isaachinman\/encephalon\/blob\/main\/CHANGELOG\.md\)/)
+    assert.match(readme, /\[Changelog\]\(https:\/\/github\.com\/marcoappio\/encephalon\/blob\/main\/CHANGELOG\.md\)/)
   })
 
   test('keeps the required public documentation destinations available', () => {
@@ -501,7 +501,7 @@ describe('package contract', () => {
     }
     const readme = readFileSync(resolve(root, 'README.md'), 'utf8')
     assert.ok(
-      readme.includes('https://github.com/isaachinman/encephalon/blob/main/docs/performance.md#contributor-checks'),
+      readme.includes('https://github.com/marcoappio/encephalon/blob/main/docs/performance.md#contributor-checks'),
     )
     assert.match(readFileSync(resolve(root, 'docs/performance.md'), 'utf8'), /^## Contributor checks$/mu)
   })
