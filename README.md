@@ -70,7 +70,7 @@ Parallel pull requests can each supersede, or each start, the same kind and subj
 - A canonical corpus accepts **50,000 records and 128 MiB of record JSON**, with at most **1 MiB per record**.
 - Full, compact and complete gather responses each have an independent **4 MiB** budget. Duplicates count on every occurrence. Oversized results fail instead of being silently truncated.
 
-Use narrower queries, compact search or smaller limits when a response exceeds its budget. The [Public contract](https://github.com/isaachinman/encephalon/blob/main/docs/contract.md) defines all field, payload, corpus, path and response limits and their accounting rules.
+Use narrower queries, compact search or smaller limits when a response exceeds its budget. The [Public contract](https://github.com/marcoappio/encephalon/blob/main/docs/contract.md) defines all field, payload, corpus, path and response limits and their accounting rules.
 
 ## Validate and recover
 
@@ -129,9 +129,9 @@ The upcoming lean runtime retains valid 0.3 canonical records, artifacts and man
 
 ## Contributing
 
-Build and test Encephalon with Bun; runtime consumers use Node. The repository's [contributor checks and performance guide](https://github.com/isaachinman/encephalon/blob/main/docs/performance.md#contributor-checks) lists local commands, CI selection, exact-candidate handling and the manual publication boundary.
+Build and test Encephalon with Bun; runtime consumers use Node. The repository's [contributor checks and performance guide](https://github.com/marcoappio/encephalon/blob/main/docs/performance.md#contributor-checks) lists local commands, CI selection, exact-candidate handling and the manual publication boundary.
 
-The [Public contract](https://github.com/isaachinman/encephalon/blob/main/docs/contract.md) is the normative behaviour reference. The [Changelog](https://github.com/isaachinman/encephalon/blob/main/CHANGELOG.md) preserves release history. Historical designs and old benchmark reports are retained as immutable Encephalon artifacts, not current requirements.
+The [Public contract](https://github.com/marcoappio/encephalon/blob/main/docs/contract.md) is the normative behaviour reference. The [Changelog](https://github.com/marcoappio/encephalon/blob/main/CHANGELOG.md) preserves release history. Historical designs and old benchmark reports are retained as immutable Encephalon artifacts, not current requirements.
 
 ## Licence
 

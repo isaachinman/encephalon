@@ -9,13 +9,13 @@
     "memory",
     "sqlite"
   ],
-  "homepage": "https://github.com/isaachinman/encephalon#readme",
+  "homepage": "https://github.com/marcoappio/encephalon#readme",
   "bugs": {
-    "url": "https://github.com/isaachinman/encephalon/issues"
+    "url": "https://github.com/marcoappio/encephalon/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/isaachinman/encephalon.git"
+    "url": "git+https://github.com/marcoappio/encephalon.git"
   },
   "license": "MIT",
   "author": "Isaac Hinman",
