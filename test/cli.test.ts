@@ -401,7 +401,7 @@ registerHooks({ load(url, context, nextLoad) {
     assert.equal(errorJson(retry).error.code, 'RECORD_EXISTS')
   })
 
-  test('redacts CLI details that contain absolute repository paths', () => {
+  test('prepare reuses a cache recorded at another repository path', () => {
     const root = createRoot()
     const prepared = run(root, ['prepare', '--root', root])
     assert.equal(prepared.status, 0)
@@ -413,17 +413,9 @@ registerHooks({ load(url, context, nextLoad) {
     database.close()
 
     const result = run(root, ['prepare', '--root', root])
-    assert.equal(result.status, 2)
-    assert.equal(result.stdout, '')
-    assert.equal(result.stderr.includes(root), false)
-    assert.equal(result.stderr.includes('Error:'), false)
-    assert.deepEqual(JSON.parse(result.stderr), {
-      error: {
-        code: 'CACHE_SCOPE_MISMATCH',
-        details: {},
-        message: 'The Encephalon cache belongs to a different repository.',
-      },
-    })
+    assert.equal(result.status, 0)
+    assert.equal(result.stderr, '')
+    assert.equal((outputJson(result) as { hydrated?: unknown }).hydrated, false)
   })
 
   test('prints invalid validation results once to stdout and exits 2', () => {

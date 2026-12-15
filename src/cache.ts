@@ -1,4 +1,4 @@
-import { type BigIntStats, lstatSync, realpathSync } from 'node:fs'
+import { type BigIntStats, lstatSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
@@ -760,23 +760,6 @@ const readMetadata = (database: DatabaseSync): Metadata | undefined => {
   }
 }
 
-const comparablePath = (path: string) => {
-  const normalized = path.replaceAll('\\', '/')
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
-}
-
-const assertCacheScope = (root: string, metadata: Metadata | undefined) => {
-  if (
-    metadata !== undefined &&
-    comparablePath(metadata.repositoryRealpath) !== comparablePath(realpathSync.native(root))
-  ) {
-    return fail('CACHE_SCOPE_MISMATCH', 'The Encephalon cache belongs to a different repository.', {
-      cachedRepository: metadata.repositoryRealpath,
-      expectedRepository: realpathSync.native(root),
-    })
-  }
-}
-
 function* cachedRecordWitnesses(snapshot: VerifiedCorpus, members: ReadonlyMap<string, 0 | 1>) {
   for (const record of snapshot.recordsByPath) {
     if (members.has(record.id)) {
@@ -1015,13 +998,12 @@ const assertCacheContentConsistent = (database: DatabaseSync, metadata: Metadata
   }
 }
 
-const assertExistingCacheContentConsistent = (root: string, database: DatabaseSync, snapshot: VerifiedCorpus): void => {
+const assertExistingCacheContentConsistent = (database: DatabaseSync, snapshot: VerifiedCorpus): void => {
   assertCacheSchema(database)
   const metadata = readMetadata(database)
   if (metadata === undefined) {
     throw new CacheSchemaMismatch('The cache metadata is incomplete.')
   }
-  assertCacheScope(root, metadata)
   assertCacheContentConsistent(database, metadata, snapshot)
 }
 
@@ -1040,13 +1022,9 @@ const assertEmptyCacheContent = (database: DatabaseSync): void => {
   }
 }
 
-const assertExistingCacheContentTransaction = (
-  root: string,
-  database: DatabaseSync,
-  snapshot: VerifiedCorpus,
-): void => {
+const assertExistingCacheContentTransaction = (database: DatabaseSync, snapshot: VerifiedCorpus): void => {
   assertCacheTransaction(database, opened => {
-    assertExistingCacheContentConsistent(root, opened, snapshot)
+    assertExistingCacheContentConsistent(opened, snapshot)
   })
 }
 
@@ -1057,12 +1035,10 @@ const assertEmptyCacheContentTransaction = (database: DatabaseSync): void => {
 type ValidatedRecordCacheSnapshot = VerifiedCorpus
 
 const metadataMatchesSnapshot = (
-  root: string,
   database: DatabaseSync,
   metadata: Metadata | undefined,
   snapshot: ValidatedRecordCacheSnapshot,
 ): metadata is Metadata => {
-  assertCacheScope(root, metadata)
   const { artifactPaths } = snapshot
   if (metadata?.schemaVersion === SCHEMA_VERSION && metadata.recordFingerprint !== snapshot.recordFingerprint) {
     throw new CacheSchemaMismatch('The cache metadata does not match the canonical record corpus.')
@@ -1177,7 +1153,6 @@ const prepareRecordInsert = (database: DatabaseSync) => {
 }
 
 const writeCacheSnapshot = (
-  root: string,
   location: CacheLocation,
   primary: CacheWriterPrimary,
   snapshot: CacheWriteSnapshot,
@@ -1192,7 +1167,7 @@ const writeCacheSnapshot = (
     throw error
   }
   const opened = openWriterDatabase(location, primary, openedDatabase => {
-    assertExistingCacheContentTransaction(root, openedDatabase, snapshot)
+    assertExistingCacheContentTransaction(openedDatabase, snapshot)
   })
   const { acceptsEmptyContent, database, identity } = opened
   const retryPrimary: CacheWriterPrimary = (() => {
@@ -1213,7 +1188,7 @@ const writeCacheSnapshot = (
       if (acceptsEmptyContent) {
         assertEmptyCacheContent(database)
       } else {
-        assertExistingCacheContentConsistent(root, database, snapshot)
+        assertExistingCacheContentConsistent(database, snapshot)
       }
       assertCacheWriteSnapshotCurrent(snapshot)
       database.exec('DELETE FROM record_search; DELETE FROM records; DELETE FROM metadata;')
@@ -1323,7 +1298,7 @@ const rebuildCache = (
     }
     const written = (() => {
       try {
-        return writeCacheSnapshot(root, location, nextWriterPrimary, {
+        return writeCacheSnapshot(location, nextWriterPrimary, {
           ...snapshot,
           repositoryRealpath: location.repository,
         })
@@ -1394,7 +1369,7 @@ const mutationCacheRebuilder = (snapshot: ValidatedMutationCacheSnapshot): Cache
           throw error
         }
       }
-      const written = writeCacheSnapshot(root, location, primary, {
+      const written = writeCacheSnapshot(location, primary, {
         ...snapshot,
         assertCurrent,
         manifest: manifest.value,
@@ -1692,7 +1667,6 @@ const readTrustedCacheResult = <Result>(
   read: (database: DatabaseSync, recordSource: RecordSource) => Result,
 ): Readonly<{ result: Result; settled?: TrustedReadSettlement }> | undefined => {
   const metadata = readMetadata(database)
-  assertCacheScope(root, metadata)
   if (
     metadata?.recordFingerprint === undefined ||
     currentCanonicalManifest(root, metadata.artifactPaths) !== metadata.manifest
@@ -1761,7 +1735,6 @@ const readTrustedAppendPlanFromCache = (
 ): TrustedAppendPlan | undefined =>
   readVerifiedCacheTransaction(location, database => {
     const metadata = readMetadata(database)
-    assertCacheScope(root, metadata)
     if (
       metadata?.recordFingerprint === undefined ||
       currentCanonicalManifest(root, metadata.artifactPaths) !== metadata.manifest
@@ -1945,7 +1918,7 @@ const readFreshCacheResult = <Result>(
           snapshot.assertCurrent()
         }
         const metadata = readMetadata(database)
-        if (metadataMatchesSnapshot(root, database, metadata, snapshot)) {
+        if (metadataMatchesSnapshot(database, metadata, snapshot)) {
           cacheReadInstrumentation.afterIntegrityValidation?.()
           cacheReadTestHooks.afterCanonicalCacheEqualityValidation?.()
           const result = (() => {

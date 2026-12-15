@@ -125,7 +125,7 @@ describe('CLI error projection', () => {
 
   test('redacts absolute, URL-like, and Windows path shapes from CLI details', () => {
     const response = cliErrorResponse(
-      new EncephalonError('CACHE_SCOPE_MISMATCH', 'Wrong cache.', {
+      new EncephalonError('IO_ERROR', 'Wrong cache.', {
         cachedRepository: 'file:///home/secret/repo',
         csvPath: 'path,/var/lib/x',
         openPath: 'open:/tmp/secret',

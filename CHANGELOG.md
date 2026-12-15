@@ -11,6 +11,7 @@ All notable changes to Encephalon are documented here.
 - **Breaking:** Ordinary reads no longer prove the search and ordering rows against canonical data. A cache changed without touching canonical files is detected by `prepare`, by a rebuild or when a returned record fails its digest check.
 - Raise the canonical corpus limits to 50,000 records, 128 MiB of record JSON, 50,000 entries per kind directory, 50,000 supersession edges and 10,000 artifact references. Result limits, the per-add `supersedes` limit and response budgets are unchanged. Releases up to 0.7.0 keep the old limits, so a corpus that grows past them cannot be read after a downgrade.
 - Disposable cache schema 5 stores each record's digest, size and graph counts. Older caches rebuild automatically.
+- **Breaking:** A repository that is moved, renamed or mounted at another path keeps working instead of failing with `CACHE_SCOPE_MISMATCH`. A cache belongs to the repository that contains it, so it is reused while its recorded canonical metadata matches and rebuilt otherwise. `CACHE_SCOPE_MISMATCH` stays in `EncephalonErrorCode` but is no longer returned. Using one cache at the same time from both sides of a VM or network file share, such as a host and a Docker Desktop container, is unsupported.
 
 ## [0.7.0] - 2026-10-26
 

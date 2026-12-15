@@ -280,7 +280,7 @@ An add against a trusted generation validates the new record against the cached 
 
 Every list/show and non-empty search/gather prepares automatically. Missing, obsolete, malformed or recoverably corrupt cache state is rebuilt transactionally from canonical data. Existing incompatible caches are replaced through identity-bound recovery, not migrated into canonical authority. The first recoverable failure permits one recovery rebuild; a read retries against that exact rebuilt generation. A second failure is terminal. Canonical changes retain their bounded repository-change policy; a successor database is preserved rather than treated as the failed predecessor.
 
-Recoverable SQLite categories are corruption, not-a-database, incompatible schema, read-only and cannot-open failures. Busy/locked contention, general operational I/O and unknown failures are terminal for that operation. Operation-lock recovery has its narrower corruption/not-a-database policy. A valid foreign cache always returns `CACHE_SCOPE_MISMATCH` and is never quarantined or rebuilt, even by forced hydration.
+Recoverable SQLite categories are corruption, not-a-database, incompatible schema, read-only and cannot-open failures. Busy/locked contention, general operational I/O and unknown failures are terminal for that operation. Operation-lock recovery has its narrower corruption/not-a-database policy. A cache belongs to the repository that contains it, not to that repository's absolute path: after a move, rename or mount at another path, a cache whose recorded canonical metadata still matches is reused, and any other cache is rebuilt. Using one cache at the same time from both sides of a VM or network file share, such as a host and a Docker Desktop container, is unsupported, because SQLite WAL locking does not hold across that boundary.
 
 Cache ancestors, databases, sidecars and lock/recovery entries require real contained filesystem identities. Mutable SQLite files must have exactly one hard link. Symlink/junction redirects, unexpected types and detected replacements fail closed. Destructive recovery applies only to the exact failed identities, never same-path successors. If safe SQLite close cannot be proven, the connection is retained and further opens are rejected through bounded process-lifetime protection; correct the unsafe layout and restart the process before retrying. Cache work never authorises deleting canonical data.
 
@@ -298,7 +298,7 @@ Cache ancestors, databases, sidecars and lock/recovery entries require real cont
 | `VALIDATION_FAILED` | Inspect canonical, artifact or instruction validation details. |
 | `RECORD_EXISTS` | The requested ID is already present; inspect it before retrying. |
 | `CACHE_BUSY` | The operation lock could not be acquired within its bound. |
-| `CACHE_SCOPE_MISMATCH` | A valid cache belongs to another repository; do not treat it as current data. |
+| `CACHE_SCOPE_MISMATCH` | No longer returned. Releases up to 0.7.0 return it for a cache built at another repository path. |
 | `REPOSITORY_CHANGED` | Accepted filesystem/canonical evidence changed; inspect any reported committed work before retrying. |
 | `IO_ERROR` | A recognised filesystem/SQLite environment failure prevented the operation. |
 | `INTERNAL_ERROR` | An unexpected internal failure; preserve evidence and report it. |
