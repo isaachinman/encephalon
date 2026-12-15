@@ -8,7 +8,6 @@ import {
   MAX_CANONICAL_KIND_DIRECTORIES,
   MAX_CANONICAL_KIND_ENTRIES,
 } from '../src/canonical-layout.ts'
-import type { EncephalonError } from '../src/errors.ts'
 import * as api from '../src/index.ts'
 import { initEncephalonWithHooks } from '../src/init.ts'
 import {
@@ -95,19 +94,25 @@ const writeRecord = (root: string, record: { createdAt: string; id: string; supe
 
 const assertErrorCode = (operation: () => unknown, code: string) => {
   assert.throws(operation, (error: unknown) => {
-    assert.equal((error as { code?: unknown }).code, code)
+    assert.ok(error instanceof api.EncephalonError)
+    assert.equal(error.code, code)
     return true
   })
 }
 
+const validationIssueCodes = (error: unknown) => {
+  assert.ok(error instanceof api.EncephalonError)
+  assert.equal(error.code, 'VALIDATION_FAILED')
+  const { errors } = error.details
+  assert.ok(Array.isArray(errors))
+  return errors.map(issue =>
+    typeof issue === 'object' && issue !== null && !Array.isArray(issue) ? issue.code : undefined,
+  )
+}
+
 const assertValidationFailureCode = (operation: () => unknown, code: string) => {
   assert.throws(operation, (error: unknown) => {
-    const typed = error as { code?: unknown; details?: { errors?: Array<{ code?: unknown }> } }
-    assert.equal(typed.code, 'VALIDATION_FAILED')
-    assert.equal(
-      typed.details?.errors?.some(validationIssue => validationIssue.code === code),
-      true,
-    )
+    assert.equal(validationIssueCodes(error).includes(code), true)
     return true
   })
 }
@@ -176,15 +181,7 @@ describe('canonical corpus limits', () => {
     assert.throws(
       () => api.initEncephalon({ root }),
       (error: unknown) => {
-        const actual = error as {
-          code?: unknown
-          details?: { errors?: Array<{ code?: unknown }> }
-        }
-        assert.equal(actual.code, 'VALIDATION_FAILED')
-        assert.equal(
-          actual.details?.errors?.some(issue => issue.code === 'CORPUS_RECORD_LIMIT'),
-          true,
-        )
+        assert.equal(validationIssueCodes(error).includes('CORPUS_RECORD_LIMIT'), true)
         return true
       },
     )
@@ -571,12 +568,7 @@ describe('canonical corpus limits', () => {
           },
         ),
       error => {
-        const actual = error as EncephalonError
-        assert.equal(actual.code, 'VALIDATION_FAILED')
-        assert.equal(
-          (actual.details.errors as Array<{ code?: unknown }>).some(issue => issue.code === 'CORPUS_RECORD_LIMIT'),
-          true,
-        )
+        assert.equal(validationIssueCodes(error).includes('CORPUS_RECORD_LIMIT'), true)
         return true
       },
     )
@@ -615,20 +607,16 @@ describe('canonical corpus limits', () => {
     assert.throws(
       () => api.initEncephalon({ root }),
       (error: unknown) => {
-        const actual = error as {
-          code?: unknown
-          details?: { initProgress?: { cacheState?: unknown; committedRecordIds?: unknown; phase?: unknown } }
-          message?: unknown
-        }
-        assert.equal(actual.code, 'VALIDATION_FAILED')
-        assert.equal(actual.message, 'Canonical records are invalid.')
-        assert.equal(actual.details?.initProgress?.phase, 'cachePreparation')
-        assert.equal(actual.details?.initProgress?.cacheState, 'disposable')
-        assert.equal(
-          Array.isArray(actual.details?.initProgress?.committedRecordIds) &&
-            actual.details.initProgress.committedRecordIds.length,
-          3,
-        )
+        assert.ok(error instanceof api.EncephalonError)
+        assert.equal(error.code, 'VALIDATION_FAILED')
+        assert.equal(error.message, 'Canonical records are invalid.')
+        const { initProgress } = error.details
+        assert.ok(typeof initProgress === 'object' && initProgress !== null && !Array.isArray(initProgress))
+        assert.equal(initProgress.phase, 'cachePreparation')
+        assert.equal(initProgress.cacheState, 'disposable')
+        const { committedRecordIds } = initProgress
+        assert.ok(Array.isArray(committedRecordIds))
+        assert.equal(committedRecordIds.length, 3)
         return true
       },
     )
@@ -678,10 +666,7 @@ describe('canonical corpus limits', () => {
       if (recordCount < MAX_CANONICAL_RECORDS) {
         assert.equal(add().id, `stable-add-candidate-${recordCount}`)
       } else {
-        assert.throws(add, (error: unknown) => {
-          assert.equal((error as { code?: unknown }).code, 'VALIDATION_FAILED')
-          return true
-        })
+        assertErrorCode(add, 'VALIDATION_FAILED')
       }
       assert.deepEqual(work, {
         canonicalScans: 1,
