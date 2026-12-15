@@ -2,7 +2,7 @@
 
 All notable changes to Encephalon are documented here.
 
-## [Unreleased]
+## [0.8.0] - 2026-12-15
 
 ### Changed
 
