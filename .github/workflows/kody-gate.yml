@@ -8,8 +8,8 @@ name: Kody gate
 # finding. So the status stays pending while a Kody run on the commit is unfinished, or while a `@kody start-review` /
 # `@kody review` command is newer than the commit's newest run (a run starts up to 3 minutes after its command). A run
 # that ends with no new finding leaves the approval standing: Kody does not approve again then. A Kody finding newer
-# than the approval dismisses the approval, since Kody never approves again while its approval stands; once the
-# finding's thread is resolved, Kody approves anew.
+# than the approval dismisses the approval, since Kody never approves again while its approval stands. Kody approves
+# anew at its next clean review: `@kody start-review` after a fixing push, or `@kody review --force` with no push.
 #
 # Every trigger runs this file from main, so a PR that edits it does not change its own verdict. The job checks out
 # no code. Any workflow can still post a status as GitHub Actions: this gate is no stronger than the repo's other
@@ -115,21 +115,21 @@ jobs:
               elif [[ "$found" > "$at" ]]; then
                 # Kody does not approve again while its approval stands, so the gate dismisses it, after the status.
                 dismiss=$id
-                result=pending description="Kody posted a finding after it approved: answer it and resolve its thread, so Kody approves again"
+                result=pending description="Kody found an issue after approving: resolve its thread, then @kody start-review after a fix, or @kody review --force"
               else
                 result=success description="Kody approved this commit"
               fi
             elif [ "$sha" = "$2" ] && [ "$state" = CHANGES_REQUESTED ]; then
               result=failure description="Kody requested changes on this commit"
             else
-              result=pending description="No Kody approval on this commit: comment @kody start-review (after a merge-only push: @kody review --force)"
+              result=pending description="No Kody approval on this commit: comment @kody start-review (if Kody skips it: @kody review --force)"
             fi
             echo "PR #$1 at $2: ${state:-no review} on ${sha:-nothing} -> $result ($description)"
             post "$2" "$result" "$description" || return 1
             # A failed dismissal leaves the approval and the new status; the next run sees the finding and tries again.
             if [ -n "$dismiss" ]; then
               api -X PUT "repos/$REPO/pulls/$1/reviews/$dismiss/dismissals" -f event=DISMISS \
-                -f message="Kody posted a finding after this approval. Answer it and resolve its thread; Kody then approves again." >/dev/null || return 1
+                -f message="Kody posted a finding after this approval. Answer it and resolve its thread, then ask Kody to review again as the kody/approved status says." >/dev/null || return 1
             fi
           }
           # Only PRs into the default branch are judged: a status belongs to a commit, so a second PR with the same

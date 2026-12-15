@@ -136,8 +136,9 @@ Kody (`kody-ai[bot]`) reviews every pull request into `main`. `kodus-config.yml`
 - Each finding is its own inline thread. A critical finding also requests changes.
 - Fix the findings that hold and push the fixes. Reply to the others with the reason. Resolve every Kody thread.
 - Then comment `@kody start-review`. Kody reviews only the commits since its last review. It approves when they raise nothing new and no thread is open.
-- With no new push, resolving the threads is enough: Kody then reconsiders the same head.
+- With no new push, Kody does not approve again by itself, and it skips `@kody start-review` ("No New Commits"). Comment `@kody review --force` instead.
 - Every push leaves the new head pending until Kody approves it. So each push needs `@kody start-review`.
-- After you only merge `main` into the branch, Kody skips the review ("Only Merge Commits"). Comment `@kody review --force` instead. It reviews the whole pull request again. Use `--force` only then.
+- After you only merge `main` into the branch, Kody skips `@kody start-review` ("Only Merge Commits"). Comment `@kody review --force` instead.
+- `@kody review --force` reviews the whole pull request again, so it can raise new findings. Use it only when Kody skips `@kody start-review`: no new commits, only merge commits, or Kody settings that changed after its last review.
 - An approval stays pending while a Kody review of that commit is running or asked for. A Kody finding posted after the approval dismisses the approval: answer that finding as above.
 - Kody also posts a "Kody · Business Logic" comment that checks the pull request against the Linear task it names. It blocks nothing. Fix each ❌ that this pull request says it delivers, then comment `@kody start-review`. For a ❌ that another pull request delivers, reply once and name that pull request or ticket. For a ❌ that is wrong, reply with the reason.
